@@ -1,6 +1,7 @@
 import os
 import requests
 from dotenv import load_dotenv
+from langchain_core.tools import tool
 
 load_dotenv()
 
@@ -53,6 +54,39 @@ def code_execute(
             "status": "API Request Error",
             "error": str(e)
         }
+
+@tool(parse_docstring=True)
+def execute_code(
+    source_code: str,
+    language_id: int = 71,
+    stdin: str = "",
+    expected_output: str | None = None,
+) -> dict:
+    """Run source code in a remote sandbox and return its result.
+
+    Use this to check whether code compiles, what it prints for a given
+    input, or whether its output matches an expected answer.
+
+    Args:
+        source_code: Full program source code.
+        language_id: Judge0 language id. 50=C, 54=C++, 62=Java,
+            63=JavaScript, 71=Python, 60=Go, 73=Rust.
+        stdin: Text fed to the program's standard input.
+        expected_output: If given, the status is "Accepted" only when stdout
+            matches it, otherwise "Wrong Answer".
+
+    Returns:
+        Dict with status, stdout, stderr, compile_output, time and memory.
+    """
+    result = code_execute(
+        source_code=source_code,
+        language_id=language_id,
+        stdin=stdin,
+        expected_output=expected_output,
+    )
+    result.pop("raw", None)  # keep the model's context small
+    return result
+
 
 # --- Example Usage ---
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ import random
 import os
 import requests
 from dotenv import load_dotenv
+from langchain_core.tools import tool
 
 load_dotenv()
 
@@ -173,6 +174,63 @@ def generate_verified_testcases(
         "verified": verified_testcases,
         "rejected": rejected_cases
     }
+
+
+@tool(parse_docstring=True)
+def generate_testcases(
+    batch_size: int,
+    generator_code: str,
+    validator_code: str,
+    solution_code: str,
+    language: str = "python",
+) -> dict:
+    """Generate verified test cases (stdin + expected_output) for a problem.
+
+    Pipeline: runs `generator_code` in the sandbox `batch_size` times to make
+    random inputs, keeps only inputs the validator accepts, then runs the
+    trusted reference solution on them to get the expected outputs.
+
+    Args:
+        batch_size: Number of inputs to generate, 1 to 20.
+        generator_code: Program that prints ONE random valid input to stdout
+            each run (use randomness so runs differ).
+        validator_code: Program that reads an input from stdin and exits
+            non-zero (e.g. failed assert) if it breaks the constraints.
+        solution_code: Trusted correct solution that reads stdin and prints
+            the answer.
+        language: Language of all three programs: c, cpp, java, javascript,
+            python, go or rust.
+
+    Returns:
+        Dict with "verified" (list of {stdin, expected_output}) and
+        "rejected" (list of {stdin, status, error}).
+    """
+    # The agent can only pass text, so the generator arrives as code.
+    # Run it in the sandbox (never exec model-written code locally),
+    # then feed its outputs to the existing pipeline as generator_fn.
+    gen_results = _run_judge0(
+        source_code=generator_code,
+        stdins=[""] * batch_size,
+        language=language,
+    )
+    failed = [r for r in gen_results if r.get("status", {}).get("id") != 3]
+    if failed:
+        return {
+            "verified": [],
+            "rejected": [],
+            "error": "generator_code failed: "
+            + str(failed[0].get("stderr") or failed[0].get("compile_output")),
+        }
+    generated = iter(r.get("stdout") or "" for r in gen_results)
+
+    return generate_verified_testcases(
+        batch_size=batch_size,
+        generator_fn=lambda: next(generated),
+        validator_code=validator_code,
+        validator_lang=language,
+        solution_code=solution_code,
+        solution_lang=language,
+    )
 
 
 # ==========================================

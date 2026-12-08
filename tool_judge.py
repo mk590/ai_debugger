@@ -1,11 +1,17 @@
+import os
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+API_KEY = os.getenv("ONLINECOMP", "")
 
 def code_execute(
     source_code: str,
     language_id: int = 71,  # 71 is Python 3
     stdin: str = "",
     expected_output: str = None,
-    api_key: str = "YOUR_API_KEY",
+    api_key: str = API_KEY,
     base_url: str = "https://api.onlinecompiler.io/api/judge0"
 ) -> dict:
     """
@@ -58,8 +64,7 @@ print(a + b)
         source_code=sample_code,
         language_id=71,
         stdin="10 25",
-        expected_output="35",
-        api_key="YOUR_ACTUAL_API_KEY"
+        expected_output="35"
     )
     
     print("Status:", result["status"])   # Output: Accepted

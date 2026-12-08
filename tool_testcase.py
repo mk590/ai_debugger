@@ -1,9 +1,13 @@
 import time
 import random
+import os
 import requests
+from dotenv import load_dotenv
 
-API_KEY = "YOUR_API_KEY"
-BASE_URL = "https://onlinecompiler.io"
+load_dotenv()
+
+API_KEY = os.getenv("ONLINECOMP", "")
+BASE_URL = "https://api.onlinecompiler.io/api/judge0"
 
 LANGUAGE_IDS = {
     "c": 50,
@@ -39,8 +43,8 @@ def _run_judge0(
     """
     if not stdins:
         return []
-    if len(stdins) > 32:
-        raise ValueError("OnlineCompiler Free tier allows max 32 items per batch.")
+    if len(stdins) > 20:
+        raise ValueError("OnlineCompiler allows max 20 submissions per batch.")
 
     lang_id = _get_lang_id(language)
     headers = {"Content-Type": "application/json", "X-Auth-Token": api_key}

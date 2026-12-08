@@ -1,0 +1,271 @@
+# ==============================================================================
+# 1. SECRETS, KEYS & ENVIRONMENT VARIABLES
+# ==============================================================================
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets.*
+credentials.*
+*secret*
+*password*
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+
+# ==============================================================================
+# 2. OPERATING SYSTEM FILES
+# ==============================================================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# ==============================================================================
+# 3. IDES & CODE EDITORS
+# ==============================================================================
+# VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains (IntelliJ, PyCharm, WebStorm, GoLand, etc.)
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Vim / Neovim / Emacs / Sublime
+*.swp
+*.swo
+*.swn
+*#
+.#*
+*.sublime-workspace
+*.sublime-project
+
+# ==============================================================================
+# 4. LOGS, CACHES, TEMP & COVERAGE
+# ==============================================================================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+tmp/
+temp/
+.tmp/
+.temp/
+.cache/
+*.tmp
+*.bak
+*.old
+*.orig
+
+# Test & Coverage reports
+coverage/
+.nyc_output/
+htmlcov/
+.coverage
+.coverage.*
+*.lcov
+nosetests.xml
+coverage.xml
+junit.xml
+
+# ==============================================================================
+# 5. GENERAL BUILD ARTIFACTS & ARCHIVES
+# ==============================================================================
+build/
+dist/
+target/
+bin/
+obj/
+release/
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.app
+*.class
+*.jar
+*.war
+*.ear
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+*.iso
+*.dmg
+
+# ==============================================================================
+# 6. JAVASCRIPT / TYPESCRIPT / NODE.JS
+# ==============================================================================
+node_modules/
+jspm_packages/
+bower_components/
+.npm
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+.pnp.*
+.pnpm-store/
+.next/
+.nuxt/
+.svelte-kit/
+.astro/
+.vercel/
+.netlify/
+.turbo/
+.parcel-cache/
+*.tsbuildinfo
+
+# ==============================================================================
+# 7. PYTHON
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.ipynb_checkpoints/
+
+# Virtual Environments
+venv/
+.venv/
+env/
+.env/
+ENV/
+env.bak/
+venv.bak/
+.python-version
+
+# ==============================================================================
+# 8. JAVA / KOTLIN / GRADLE / MAVEN
+# ==============================================================================
+.gradle/
+gradle-app.setting
+!gradle-wrapper.jar
+!gradle-wrapper.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+
+# ==============================================================================
+# 9. C / C++ / RUST / GO
+# ==============================================================================
+# C/C++
+CMakeFiles/
+CMakeCache.txt
+cmake-build-*/
+Makefile
+*.a
+*.lib
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Go
+*.test
+*.prof
+vendor/
+
+# ==============================================================================
+# 10. MOBILE (ANDROID / IOS / FLUTTER)
+# ==============================================================================
+# Android / Flutter
+local.properties
+*.apk
+*.aab
+*.ap_
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# iOS / Xcode
+xcuserdata/
+*.xcworkspace/xcuserdata/
+Pods/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# ==============================================================================
+# 11. CONTAINERS, CLOUD & INFRASTRUCTURE
+# ==============================================================================
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+.vagrant/
+docker-compose.override.yml
+
+# ==============================================================================
+# 12. DATABASES & LOCAL STORAGE
+# ==============================================================================
+*.sqlite
+*.sqlite3
+*.db
+*.sql
+dump.rdb

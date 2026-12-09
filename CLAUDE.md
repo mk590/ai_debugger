@@ -40,7 +40,15 @@ generates verified test cases, using tools.
 - MLflow: default tracking is local `sqlite:///…/mlflow.db`. Under NAT,
   `127.0.0.1` cannot reach a server on Windows (see LEARNING.md).
 
+## Design
+- `APPROACH.md` holds only the approach the user states in chat. Change it
+  only when the user says the approach is changing. Add new entries at the
+  top, dated, and never overwrite older entries. No hints or answers in it.
+- Current mode: the user writes the code. Claude acts as a teacher and guide:
+  no code written and nothing run unless the user asks. Snippets only when asked.
+
 ## Status
+- [x] Approach written (`APPROACH.md`)
 - [x] Code execution function and tool
 - [x] Test case generator function and tool
 - [x] Agent state as a pydantic model (`DebuggerState`, `TestCase`) in `main.ipynb`

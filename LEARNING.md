@@ -2,6 +2,70 @@
 
 Lessons from building this project with Claude. Newest first.
 
+## 2026-12-09: Tool calling and structured output don't chain on one model
+
+- `bind_tools(...)` and `with_structured_output(...)` can't be chained on the
+  same model object. Structured output is implemented as a forced tool call,
+  so the two would fight over which schema the model fills in.
+- The usual fix is a **two-node pattern**: one node loops on `bind_tools` until
+  the model stops calling tools, then a second node makes the structured call.
+- Other options exist: putting the final schema in the tool list as a
+  pseudo-tool, or passing `response_format` to `bind_tools`. Both depend on
+  the provider and add conditions, such as turning off parallel tool calls.
+- Structured output still uses the provider's tool-call format underneath, so
+  the pairing rules from earlier still apply.
+- The pasted note says chaining throws an `AttributeError`. I have not verified
+  that error.
+
+## 2026-12-09: Where the "list of messages" input comes from
+
+- Mostly right: a chat model's `invoke` takes a list of messages so the call
+  is **model-agnostic**. The same input works for Claude, OpenAI or another
+  model.
+- It is **not LangGraph's rule.** The shape comes from **LangChain core**
+  (`langchain_core`), the layer that defines the chat model interface. LangGraph
+  runs your nodes and state, and its message state uses the same message classes.
+- Each provider integration (for example `ChatAnthropic` or `ChatOpenAI`) converts
+  that list into its own wire format underneath. That is why the provider
+  pairing rules still matter, even though your code only sees LangChain messages.
+- Passing a plain string or a single prompt is a shortcut LangChain also accepts.
+  The list is the general form.
+
+## 2026-12-09: Parallel branches, joins and loops (LangGraph)
+
+- **Fan-out:** several edges out of one node (or two edges from `START`) run
+  their targets in the **same super-step**, in parallel. This is how
+  `diagnose` and `make_tests` run together.
+- **Join:** a node that must wait for several branches needs a **waiting
+  edge** (a list of sources to one target). Check this in the graph-api docs
+  before you use it. I did not confirm it from the pages I read.
+- **Loop pitfall:** if a loop returns to a node that waits for a branch that
+  does not run again, the graph can stall. Loop back to the node that does
+  the repeated work (`diagnose`), not to the join.
+- **Send API:** use it when the number of parallel jobs is only known at
+  runtime (for example one job per test case). Not needed for our fixed pair
+  of branches.
+- **Reducers:** a key written by two parallel nodes needs a reducer.
+  Without one, the last write wins. `previous_generated_solutions` needs a
+  list-append reducer because each failed fix is added.
+- **Recursion limit:** LangGraph stops a run after a number of super-steps and
+  raises `GraphRecursionError`. Set it explicitly as a safety net, next to the
+  counters in your routing functions.
+
+## 2026-12-09: Provider tool-call pairing (Anthropic and OpenAI)
+
+- **Anthropic:** every `tool_use` block has an id. The `tool_result` must
+  reference it with `tool_use_id`. One reply can hold several `tool_use`
+  blocks. `disable_parallel_tool_use` limits a turn to one call.
+- **OpenAI:** every function call has a `call_id`. The output references it
+  with `call_id`. `parallel_tool_calls` turns parallel calls on or off.
+- **Same rule for both:** every call must have a matching result in the
+  history. Never drop or rebuild `AIMessage`s by hand.
+- **Why this matters for us:** `ToolNode` and `add_messages` keep the pairing
+  for you, provided the history is not trimmed by hand.
+- **Diagnosis should be structured output**, not free text, so the
+  confidence and the diagnosis go straight into the pydantic state.
+
 ## 2026-12-08: Why wrap functions instead of exposing them (and what big repos do)
 
 **My understanding:** the wrappers are there to stop the endpoints leaking.

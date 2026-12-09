@@ -5,6 +5,13 @@ All notable changes to this project. Newest first.
 ## [Unreleased]
 
 ### Added
+- `APPROACH.md`: new entry splitting the diagnosis node into a tool-calling
+  node and a structured-output node.
+- LEARNING.md: why `bind_tools` and `with_structured_output` can't be chained,
+  and the two-node pattern.
+- `APPROACH.md`: the approach as the user stated it in chat. Entries are added
+  at the top. Previous content was removed because it was not user-stated.
+- LEARNING.md: parallel branches and joins, provider tool-call pairing.
 - `main.ipynb`: the plain-text state notes are now pydantic models,
   `DebuggerState` and `TestCase`, with defaults, descriptions and limits
   (confidence 0–1, diagnosis counter ≤ 5, repair counter ≤ 10).

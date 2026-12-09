@@ -5,6 +5,10 @@ All notable changes to this project. Newest first.
 ## [Unreleased]
 
 ### Added
+- `main.ipynb`: the plain-text state notes are now pydantic models,
+  `DebuggerState` and `TestCase`, with defaults, descriptions and limits
+  (confidence 0–1, diagnosis counter ≤ 5, repair counter ≤ 10).
+- `DebuggerState.messages` field with the `add_messages` reducer, needed by `ToolNode`.
 - `execute_code` LangChain tool in `tool_judge.py`. It wraps `code_execute`
   and hides `api_key`, `base_url` and the raw response from the agent.
 - `generate_testcases` LangChain tool in `tool_testcase.py`. It wraps

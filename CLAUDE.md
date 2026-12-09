@@ -26,6 +26,8 @@ generates verified test cases, using tools.
 
 ## Conventions
 - **Never commit unless the user explicitly asks.**
+- **Change only the code the user asks for.** Put suggestions and planned
+  changes in the docs (LEARNING.md / Status below), not in the code.
 - Don't change the logic of existing functions when asked only to fix calls.
 - Expose functions to the agent through thin `@tool(parse_docstring=True)`
   wrappers. Keep secrets and config (`api_key`, `base_url`) out of tool arguments.
@@ -41,5 +43,9 @@ generates verified test cases, using tools.
 ## Status
 - [x] Code execution function and tool
 - [x] Test case generator function and tool
+- [x] Agent state as a pydantic model (`DebuggerState`, `TestCase`) in `main.ipynb`
+- [ ] (User will do) Rewrite `generate_testcases` to take LLM-written
+      `inputs: list[str]` instead of `generator_code` (see LEARNING.md)
+- [x] `messages` field (with the `add_messages` reducer) on `DebuggerState`
 - [ ] Bind the tools to the agent in `main.ipynb` (`llm.bind_tools([...])`, `ToolNode([...])`)
 - [ ] Create `graph_image.py` or remove its import

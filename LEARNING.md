@@ -2,6 +2,34 @@
 
 Lessons from building this project with Claude. Newest first.
 
+## 2026-12-09: Review of the diagnose / parsedout / edge1 draft
+
+**Python basics**
+- Type annotations need Python types (`float`, `str`), not descriptions.
+- Two definitions named `diagnose` (a class, then a function) shadow each other.
+- `not tool call` is not Python. Use the attribute on the message, not text.
+- An `if` block with only a comment is a syntax error. Use `pass` or real code.
+- A key typo (`message` vs `messages`) fails at runtime with a `KeyError`.
+- `state.confidence` is attribute access and fails on a dict. Dict keys use `["confidence"]`.
+- Structured output returns an object, not a dict. Check its type before indexing.
+
+**LLM calls**
+- `invoke()` needs the messages. `invoke()` with no argument fails.
+- A plain string in a message list becomes a human message. A system prompt must be a `SystemMessage`.
+- Tool calls are in the `tool_calls` field of the `AIMessage`, not in its text.
+- Claude's `content` can be a list of blocks, not only a string.
+- Every tool call needs a matching `ToolMessage`, or the next request is rejected.
+- The prompt must name only tools that are actually bound.
+- Structured output is a second model call. It adds latency and cost.
+
+**LangGraph**
+- An edge function only routes. It returns the name of the next node and does not compute or change state. This is correct.
+- An edge should not call a node function. Route to a tool node, which then goes back to `diagnose`.
+- A routing edge must return a value. An edge that returns nothing gives the graph no next node.
+- Node return dicts use the state field names as strings.
+- A loop needs a cap that is checked in the routing edge.
+- Graph construction (`StateGraph`, `add_node`, `add_edge`, `add_conditional_edges`, `compile`) must exist before any of this runs.
+
 ## 2026-12-09: Tool calling and structured output don't chain on one model
 
 - `bind_tools(...)` and `with_structured_output(...)` can't be chained on the

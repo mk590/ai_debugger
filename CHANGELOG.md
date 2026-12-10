@@ -5,6 +5,8 @@ All notable changes to this project. Newest first.
 ## [Unreleased]
 
 ### Added
+- `APPROACH.md`: new entry with the diagnose loop, parsedout node and routing edge from the user's draft.
+- LEARNING.md: review of the diagnose / parsedout / edge1 draft (Python, LLM calls, LangGraph).
 - `APPROACH.md`: new entry splitting the diagnosis node into a tool-calling
   node and a structured-output node.
 - LEARNING.md: why `bind_tools` and `with_structured_output` can't be chained,

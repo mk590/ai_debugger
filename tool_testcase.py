@@ -1,5 +1,4 @@
 import time
-import random
 import os
 import requests
 from dotenv import load_dotenv
@@ -101,136 +100,110 @@ def _run_judge0(
         time.sleep(poll_interval)
 
 
-def generate_verified_testcases(
-    batch_size: int,
-    generator_fn,
-    validator_code: str,
-    validator_lang: str | int,
+def verify_testcases(
+    inputs: list[str],
     solution_code: str,
-    solution_lang: str | int,
+    language: str | int = "python",
+    validator_code: str = "",
     api_key: str = API_KEY,
-    base_url: str = BASE_URL
+    base_url: str = BASE_URL,
 ) -> dict:
     """
-    Full Pipeline:
-    1. Generates `batch_size` random inputs locally using `generator_fn()`.
-    2. Validates inputs in sandbox against `validator_code` (omitting expected_output).
-    3. Runs valid inputs against `solution_code` to generate official `expected_output`.
+    Verifies LLM-written test inputs and produces their expected outputs.
+    1. If validator_code is given, runs it on each input in the sandbox;
+       inputs it rejects go to "rejected".
+    2. Runs solution_code (the brute-force solution) on the remaining inputs;
+       its stdout becomes expected_output.
     """
-    if batch_size < 1:
-        raise ValueError("batch_size must be at least 1.")
+    verified = []
+    rejected = []
 
-    # Step 0: Generate random raw inputs locally
-    raw_inputs = [generator_fn() for _ in range(batch_size)]
+    if validator_code:
+        val_results = _run_judge0(
+            source_code=validator_code,
+            stdins=inputs,
+            language=language,
+            api_key=api_key,
+            base_url=base_url,
+        )
+        valid_inputs = []
+        for stdin, res in zip(inputs, val_results):
+            # Status ID 3 = Accepted (exit code 0)
+            if res.get("status", {}).get("id") == 3:
+                valid_inputs.append(stdin)
+            else:
+                rejected.append({
+                    "stdin": stdin,
+                    "status": res.get("status", {}).get("description"),
+                    "error": res.get("stderr") or res.get("compile_output"),
+                })
+    else:
+        valid_inputs = list(inputs)
 
-    # Step 1: Validate inputs in sandbox
-    val_results = _run_judge0(
-        source_code=validator_code,
-        stdins=raw_inputs,
-        language=validator_lang,
-        api_key=api_key,
-        base_url=base_url
-    )
-
-    valid_inputs = []
-    rejected_cases = []
-
-    for idx, res in enumerate(val_results):
-        # Status ID 3 = Accepted (Exit code 0)
-        if res.get("status", {}).get("id") == 3:
-            valid_inputs.append(raw_inputs[idx])
-        else:
-            rejected_cases.append({
-                "stdin": raw_inputs[idx],
-                "status": res.get("status", {}).get("description"),
-                "error": res.get("stderr") or res.get("compile_output")
-            })
-
-    # Step 2: Generate expected_output ONLY for valid inputs
-    verified_testcases = []
     if valid_inputs:
         sol_results = _run_judge0(
             source_code=solution_code,
             stdins=valid_inputs,
-            language=solution_lang,
+            language=language,
             api_key=api_key,
-            base_url=base_url
+            base_url=base_url,
         )
-
-        for idx, res in enumerate(sol_results):
+        for stdin, res in zip(valid_inputs, sol_results):
             if res.get("status", {}).get("id") == 3:
-                verified_testcases.append({
-                    "stdin": valid_inputs[idx],
-                    "expected_output": res.get("stdout", "")
+                verified.append({
+                    "stdin": stdin,
+                    "expected_output": res.get("stdout") or "",
                 })
             else:
-                rejected_cases.append({
-                    "stdin": valid_inputs[idx],
+                rejected.append({
+                    "stdin": stdin,
                     "status": f"Reference Solution Failed ({res.get('status', {}).get('description')})",
-                    "error": res.get("stderr") or res.get("compile_output")
+                    "error": res.get("stderr") or res.get("compile_output"),
                 })
 
-    return {
-        "verified": verified_testcases,
-        "rejected": rejected_cases
-    }
+    return {"verified": verified, "rejected": rejected}
 
 
 @tool(parse_docstring=True)
 def generate_testcases(
-    batch_size: int,
-    generator_code: str,
-    validator_code: str,
+    inputs: list[str],
     solution_code: str,
     language: str = "python",
+    validator_code: str = "",
 ) -> dict:
-    """Generate verified test cases (stdin + expected_output) for a problem.
+    """Verify candidate test inputs and compute their expected outputs.
 
-    Pipeline: runs `generator_code` in the sandbox `batch_size` times to make
-    random inputs, keeps only inputs the validator accepts, then runs the
-    trusted reference solution on them to get the expected outputs.
+    Runs the brute-force solution in the sandbox on each input. Each input
+    that runs successfully becomes a test case whose expected_output is the
+    solution's stdout. Inputs that fail are returned as rejected.
 
     Args:
-        batch_size: Number of inputs to generate, 1 to 20.
-        generator_code: Program that prints ONE random valid input to stdout
-            each run (use randomness so runs differ).
-        validator_code: Program that reads an input from stdin and exits
-            non-zero (e.g. failed assert) if it breaks the constraints.
-        solution_code: Trusted correct solution that reads stdin and prints
-            the answer.
-        language: Language of all three programs: c, cpp, java, javascript,
-            python, go or rust.
+        inputs: Candidate stdin strings you wrote, 1 to 20 items. Include
+            edge cases (minimum and maximum values, smallest sizes, duplicates)
+            as well as typical cases.
+        solution_code: Brute-force solution that reads stdin and prints the
+            answer. Its output is used as the expected output.
+        language: Language of the solution and validator: c, cpp, java,
+            javascript, python, go or rust.
+        validator_code: Optional program that reads an input from stdin and
+            exits non-zero (e.g. failed assert) if it breaks the constraints.
+            Leave empty to skip validation.
 
     Returns:
         Dict with "verified" (list of {stdin, expected_output}) and
         "rejected" (list of {stdin, status, error}).
     """
-    # The agent can only pass text, so the generator arrives as code.
-    # Run it in the sandbox (never exec model-written code locally),
-    # then feed its outputs to the existing pipeline as generator_fn.
-    gen_results = _run_judge0(
-        source_code=generator_code,
-        stdins=[""] * batch_size,
-        language=language,
-    )
-    failed = [r for r in gen_results if r.get("status", {}).get("id") != 3]
-    if failed:
-        return {
-            "verified": [],
-            "rejected": [],
-            "error": "generator_code failed: "
-            + str(failed[0].get("stderr") or failed[0].get("compile_output")),
-        }
-    generated = iter(r.get("stdout") or "" for r in gen_results)
-
-    return generate_verified_testcases(
-        batch_size=batch_size,
-        generator_fn=lambda: next(generated),
-        validator_code=validator_code,
-        validator_lang=language,
-        solution_code=solution_code,
-        solution_lang=language,
-    )
+    if not 1 <= len(inputs) <= 20:
+        return {"verified": [], "rejected": [], "error": "inputs must contain 1 to 20 items"}
+    try:
+        return verify_testcases(
+            inputs=inputs,
+            solution_code=solution_code,
+            language=language,
+            validator_code=validator_code,
+        )
+    except (requests.RequestException, ValueError) as e:
+        return {"verified": [], "rejected": [], "error": str(e)}
 
 
 # ==========================================
@@ -239,13 +212,10 @@ def generate_testcases(
 if __name__ == "__main__":
     # Problem: Given two integers A and B (1 <= A, B <= 100), print A + B.
 
-    # 1. Local Random Input Generator (intentionally generates an invalid case ~20% of the time)
-    def random_input_generator():
-        a = random.randint(1, 120)  # > 100 will fail validation!
-        b = random.randint(1, 100)
-        return f"{a} {b}\n"
+    # Candidate inputs, as the LLM would write them (one includes an out-of-range value)
+    CANDIDATE_INPUTS = ["1 1\n", "100 100\n", "50 7\n", "120 5\n"]
 
-    # 2. Validator Script (exits non-zero via assert/sys.exit if constraints break)
+    # Validator Script (exits non-zero via assert if constraints break)
     VALIDATOR_PY = """
 import sys
 
@@ -257,34 +227,17 @@ a, b = map(int, parts)
 assert 1 <= a <= 100 and 1 <= b <= 100, f"Out of bounds: {a}, {b}"
 """
 
-    # 3. Trusted Reference Solution
+    # Brute-force solution
     SOLUTION_PY = """
 a, b = map(int, input().split())
 print(a + b)
 """
 
-    # Test with batch_size = 1 (Triggers Single API Call)
-    print("=== Running with batch_size = 1 (Single Mode) ===")
-    single_out = generate_verified_testcases(
-        batch_size=1,
-        generator_fn=random_input_generator,
-        validator_code=VALIDATOR_PY,
-        validator_lang="python",
+    out = verify_testcases(
+        inputs=CANDIDATE_INPUTS,
         solution_code=SOLUTION_PY,
-        solution_lang="python"
-    )
-    print("Verified:", single_out["verified"])
-    print("Rejected:", single_out["rejected"])
-
-    # Test with batch_size = 5 (Triggers Batch API Call)
-    print("\n=== Running with batch_size = 5 (Batch Mode) ===")
-    batch_out = generate_verified_testcases(
-        batch_size=5,
-        generator_fn=random_input_generator,
+        language="python",
         validator_code=VALIDATOR_PY,
-        validator_lang="python",
-        solution_code=SOLUTION_PY,
-        solution_lang="python"
     )
-    print(f"Verified ({len(batch_out['verified'])}):", batch_out["verified"])
-    print(f"Rejected ({len(batch_out['rejected'])}):", batch_out["rejected"])
+    print(f"Verified ({len(out['verified'])}):", out["verified"])
+    print(f"Rejected ({len(out['rejected'])}):", out["rejected"])

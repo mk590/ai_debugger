@@ -3,6 +3,15 @@
 Only the approach you state in chat is recorded here.
 Changes go at the top as a new entry. Older entries move down. Nothing is overwritten.
 
+## 2026-12-10 (test case section, one node, step by step): your words, from chat
+
+- One node does the whole test case section, step by step, in this order:
+  1. Generate the first solution (the brute-force one).
+  2. Generate the string of test case inputs.
+  3. Verify the inputs and produce the stdout (expected output) with a tool call.
+  4. Return the final list of test cases.
+- Other sections are unchanged.
+
 ## 2026-12-10 (test case section, single call): your words, from chat
 
 - The LLM generates only the test case inputs, not the expected output (stdout).

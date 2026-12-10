@@ -36,9 +36,11 @@ generates verified test cases, using tools.
   (for new lessons from the conversation).
 
 ## Environment
-- WSL2 (NAT networking), Python 3.14, venv at `.venv`.
-- MLflow: default tracking is local `sqlite:///…/mlflow.db`. Under NAT,
-  `127.0.0.1` cannot reach a server on Windows (see LEARNING.md).
+- Project now lives on Windows at `D:\projects\ai_debugger` (moved from WSL
+  `/home/mk/projects/ai_debugger`). Python 3.14 venv at `.venv` (Windows).
+  Packages are pinned in `D:\projects\requirements-freeze.txt`.
+- MLflow runs on Windows at `http://127.0.0.1:5000`, which the notebook uses.
+  Earlier WSL NAT issues no longer apply (see LEARNING.md).
 
 ## Design
 - `APPROACH.md` holds only the approach the user states in chat. Change it

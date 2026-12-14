@@ -5,6 +5,11 @@ All notable changes to this project. Newest first.
 ## [Unreleased]
 
 ### Added
+- `web/`: local web app. `web/backend/app.py` (FastAPI) runs the graph and streams
+  each node's changed fields as NDJSON on `POST /api/run`. `web/frontend/index.html`
+  is a single page: raw input box, Enter button, one box per update, then the
+  corrected code and the final state. API keys stay in the backend.
+  Run from the project root: `python -m uvicorn web.backend.app:app --host 127.0.0.1 --port 8000`.
 - `subgraph.py`: the code from `main copy.py` refactored into three subgraphs
   (diagnosis, test-case generation, repair and verify), joined by a parent graph.
   `main copy.py` is unchanged.

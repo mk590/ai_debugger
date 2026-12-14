@@ -22,7 +22,7 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 mlflow.set_tracking_uri("http://127.0.0.1:5000")
 
 # 2. Give this project its own isolated Experiment name (auto-creates it if missing)
-mlflow.set_experiment("ai-python-debugger")
+mlflow.set_experiment("ai-debugger")
 
 # 3. Now enable LangChain/LangGraph tracing
 mlflow.langchain.autolog(run_tracer_inline=True)

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ai_debugger</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px auto; max-width: 900px; padding: 0 16px; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  textarea { width: 100%; height: 180px; font-family: Consolas, monospace; font-size: 13px; box-sizing: border-box; }
+  button { margin-top: 8px; padding: 6px 18px; font-size: 14px; cursor: pointer; }
+  button:disabled { cursor: wait; }
+  .box { border: 1px solid #bbb; border-radius: 6px; padding: 10px 12px; margin: 12px 0; background: #fafafa; }
+  .box h2 { font-size: 14px; margin: 0 0 8px; color: #444; }
+  .field { margin: 6px 0; }
+  .field b { font-size: 13px; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #fff; border: 1px solid #ddd; padding: 8px; margin: 4px 0 0; font-size: 12px; }
+  .error { border-color: #c33; background: #fff0f0; color: #800; }
+</style>
+</head>
+<body>
+<h1>ai_debugger</h1>
+
+<textarea id="raw" placeholder="Paste the problem, buggy code, and sample tests here"></textarea>
+<br>
+<button id="run">Enter</button>
+
+<div id="output"></div>
+
+<script>
+  const LABELS = {
+    parse: "Problem",
+    diagnosis_phase: "Diagnosis",
+    tc_phase: "Test cases",
+    verify_diagnosis: "Verification",
+    repair_phase: "Repair",
+  };
+
+  const output = document.getElementById("output");
+  const runButton = document.getElementById("run");
+  const rawInput = document.getElementById("raw");
+
+  function addBox(title, fields, extraClass) {
+    const box = document.createElement("div");
+    box.className = "box" + (extraClass ? " " + extraClass : "");
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    box.appendChild(heading);
+    for (const [key, value] of Object.entries(fields)) {
+      const row = document.createElement("div");
+      row.className = "field";
+      const label = document.createElement("b");
+      label.textContent = key + ": ";
+      row.appendChild(label);
+      const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      if (typeof value === "string" && !text.includes("\n")) {
+        row.appendChild(document.createTextNode(text));
+      } else {
+        const pre = document.createElement("pre");
+        pre.textContent = text;
+        row.appendChild(pre);
+      }
+      box.appendChild(row);
+    }
+    output.appendChild(box);
+    return box;
+  }
+
+  function showEvent(event) {
+    if (event.type === "update") {
+      const title = LABELS[event.node] || event.node;
+      addBox(title + " (updated)", event.changes);
+    } else if (event.type === "final") {
+      const state = event.state;
+      if (state.corrected_code) {
+        addBox("Corrected code", { corrected_code: state.corrected_code }, "final");
+      }
+      addBox("Final state", state, "final");
+    } else if (event.type === "error") {
+      addBox("Error", { message: event.message }, "error");
+    }
+  }
+
+  runButton.addEventListener("click", async () => {
+    const text = rawInput.value.trim();
+    if (!text) return;
+
+    output.innerHTML = "";
+    addBox("Raw input", { raw_input: text });
+    runButton.disabled = true;
+
+    try {
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw_input: text }),
+      });
+      if (!res.ok) {
+        addBox("Error", { message: "HTTP " + res.status + " " + res.statusText }, "error");
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline;
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (line) showEvent(JSON.parse(line));
+        }
+      }
+    } catch (err) {
+      addBox("Error", { message: String(err) }, "error");
+    } finally {
+      runButton.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

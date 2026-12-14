@@ -17,7 +17,7 @@ from tool_testcase import generate_testcases
 # ==============================================================================
 
 mlflow.set_tracking_uri("http://127.0.0.1:5000")
-mlflow.set_experiment("ai-python-debugger")
+mlflow.set_experiment("ai-code-debugger")
 mlflow.langchain.autolog(run_tracer_inline=True)
 
 problem = """
@@ -120,7 +120,7 @@ def parse(state:ParseState):
     return{
         "problem_statement":res.problem_statement,
         "code":res.code,
-        "sample_test_case":res.sample_test_cases,
+        "sample_test_cases":res.sample_test_cases,
         "constraints":res.constraints
     }
 
@@ -194,7 +194,7 @@ class RepairSubState(BaseModel):
 # ==============================================================================
 
 SYSTEM_PROMPT_DG = """
-You decide whether a Python repair needs more execution evidence. When visible
+You decide whether a code repair needs more execution evidence. When visible
 tests exist and none have run, call execute_code with sample test cases available. Run
 one untested testcase per call. If a test passes, run the next untested test.
 Stop after a failing result strongly supports the code-level diagnosis. Do not
@@ -239,7 +239,7 @@ Do not rely on static reading alone—always run the code via tools before givin
 def format_problem_context(problem_statement: str, code: str, sample_test_cases: str) -> str:
     return (
         f"Problem:\n{problem_statement}\n\n"
-        f"Buggy Python program:\n{code}\n\n"
+        f"Buggy  program:\n{code}\n\n"
         f"Visible testcases:\n{sample_test_cases}\n"
     )
 
@@ -255,7 +255,7 @@ class GeneratedTestCases(BaseModel):
 
 
 class RepairOutput(BaseModel):
-    code: str = Field(description="Complete, corrected, and optimal Python solution code")
+    code: str = Field(description="Complete, corrected, and optimal solution code")
 
 
 class RepairVerify(BaseModel):
@@ -644,6 +644,6 @@ int minimumAverageDifference(vector<int>& nums) {
 #     "sample_test_cases": test_cases,
 # })
 
-result=graph.invoke({"raw_input":test_raw_input})
-
-print(result)
+if __name__ == "__main__":
+    result = graph.invoke({"raw_input": test_raw_input})
+    print(result)

@@ -14,6 +14,10 @@ generates verified test cases, using tools.
   `generate_testcases` is the agent tool.
 - `main.ipynb`: the agent (LangGraph, langchain-openai, SQLite checkpointer, MLflow).
 - `graph_image.py`: imported by the notebook but **does not exist yet**.
+- `subgraph.py`: the LangGraph agent (parse, diagnosis, test cases, repair subgraphs).
+  Its `graph` is imported by the web backend. Run directly with `python subgraph.py`.
+- `web/backend/app.py`: FastAPI server that runs the graph. Only the backend reads `.env`.
+- `web/frontend/index.html`: minimal page; calls `/api/run` and never sees keys.
 
 ## Sandbox API (onlinecompiler.io)
 - Judge0-compatible base: `https://api.onlinecompiler.io/api/judge0`

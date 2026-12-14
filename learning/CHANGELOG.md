@@ -5,6 +5,14 @@ All notable changes to this project. Newest first.
 ## [Unreleased]
 
 ### Added
+- `subgraph.py`: `language` is now a state field. `parse` detects the language of
+  the code (C, C++, Java, JavaScript, Python, Go or Rust) and every node uses it:
+  the test-case, diagnosis, verification and repair prompts name the language and
+  the `language_id` for `execute_code`, and the repair prompt no longer says
+  "same language of the original code". Fixes the repair step returning Python
+  for C++ input.
+- `subgraph.py`: MLflow setup is wrapped in `try`, so the module imports when the
+  MLflow server is down (tracing is disabled, with a message).
 - `web/`: local web app. `web/backend/app.py` (FastAPI) runs the graph and streams
   each node's changed fields as NDJSON on `POST /api/run`. `web/frontend/index.html`
   is a single page: raw input box, Enter button, one box per update, then the

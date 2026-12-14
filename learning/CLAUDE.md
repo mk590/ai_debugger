@@ -40,9 +40,8 @@ generates verified test cases, using tools.
   (for new lessons from the conversation).
 
 ## Environment
-- Project now lives on Windows at `D:\projects\ai_debugger` (moved from WSL
-  `/home/mk/projects/ai_debugger`). Python 3.14 venv at `.venv` (Windows).
-  Packages are pinned in `D:\projects\requirements-freeze.txt`.
+- The project runs on Windows (it was moved from WSL). Python 3.14 venv at `.venv`.
+  Packages are pinned in `requirements.txt` at the repo root.
 - MLflow runs on Windows at `http://127.0.0.1:5000`, which the notebook uses.
   Earlier WSL NAT issues no longer apply (see LEARNING.md).
 

@@ -5,6 +5,19 @@ All notable changes to this project. Newest first.
 ## [Unreleased]
 
 ### Added
+- `subgraph.py`: the code from `main copy.py` refactored into three subgraphs
+  (diagnosis, test-case generation, repair and verify), joined by a parent graph.
+  `main copy.py` is unchanged.
+- `subgraph.py`: the test-case subgraph skips its work on a diagnosis retry, so
+  re-running it to satisfy the join costs no extra model calls.
+### Fixed
+- `subgraph.py`: `verify_edge` returned `"diagnose"`, which is not a parent node;
+  it now retries `diagnosis_phase` and `tc_phase`.
+- `subgraph.py`: `verify_diagnosis` joins both parallel phases with a list edge, so
+  it no longer runs when only the faster branch finishes.
+- `subgraph.py`: diagnosis feedback is added on every retry, because each subgraph run starts with empty messages.
+- `subgraph.py`: the prompt named `run_knapsack_test`, which does not exist; it now names `execute_code`.
+- `subgraph.py`: `tc_parser` writes to `generated_test_cases` (the `test_cases` key in `main copy.py` is not a state field).
 - `APPROACH.md`: new entry with the diagnose loop, parsedout node and routing edge from the user's draft.
 - LEARNING.md: review of the diagnose / parsedout / edge1 draft (Python, LLM calls, LangGraph).
 - `APPROACH.md`: new entry splitting the diagnosis node into a tool-calling

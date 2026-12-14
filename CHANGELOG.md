@@ -11,6 +11,9 @@ All notable changes to this project. Newest first.
 - `subgraph.py`: the test-case subgraph skips its work on a diagnosis retry, so
   re-running it to satisfy the join costs no extra model calls.
 ### Fixed
+- `subgraph.py`: `InvalidUpdateError` on `problem_statement`. The diagnosis and
+  test-case subgraphs now declare `output_schema` (`DiagnosisOutput`,
+  `TestCaseOutput`), so they write back only the keys they own.
 - `subgraph.py`: `verify_edge` returned `"diagnose"`, which is not a parent node;
   it now retries `diagnosis_phase` and `tc_phase`.
 - `subgraph.py`: `verify_diagnosis` joins both parallel phases with a list edge, so

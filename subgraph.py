@@ -63,11 +63,13 @@ class Diagnosis(BaseModel):
 
 
 class DebuggerState(BaseModel):
+    raw_input:str=Field(default="")
     # Shared fields passed between parent and subgraphs (no messages here: each subgraph keeps its own)
     problem_statement: str = Field(default="")
     code: str = Field(default="")
     original_buggy_code: str = Field(default="")
     sample_test_cases: list = Field(default_factory=list)
+    constraints:list[str]=Field(default_factory=list)
 
     # Diagnosis outputs
     diagnosis: str = Field(default="")
@@ -87,6 +89,50 @@ class DebuggerState(BaseModel):
     repair_counter: int = Field(default=0, ge=0)
     previous_generated_solutions: list[str] = Field(default_factory=list)
 
+class ParseOutput(BaseModel):
+    problem_statement: str = Field(default="")
+    code: str = Field(default="")
+    sample_test_cases: list[TestCase] = Field(default_factory=list)
+    constraints:list[str]=Field(default_factory=list)
+
+class ParseState(BaseModel):
+    messages:Annotated[list[AnyMessage],add_messages]=Field(default_factory=list)
+    raw_input:str=Field(default="")
+    problem_statement: str = Field(default="")
+    code: str = Field(default="")
+    sample_test_cases: list[TestCase] = Field(default_factory=list)
+    constraints:list[str]=Field(default_factory=list)
+
+
+class ParseSchema(BaseModel):
+    problem_statement: str = Field(default="")
+    code: str = Field(default="")
+    sample_test_cases: list[TestCase] = Field(default_factory=list)
+    constraints:list[str]=Field(default_factory=list)
+
+
+def parse(state:ParseState):
+    sys_prompt="You are a parser from the given raw input you parse out the qeustion , the test cases , the solution code written ,constraints. You dont analyze or make up the information by yourself , strictly parse the gieven raw input into required fields, if something is missing pass it NULL"
+    hm=f"parse the given input {state.raw_input}"
+    msgs=[SystemMessage(content=sys_prompt),HumanMessage(content=hm),*state.messages]
+    res:ParseSchema=model.with_structured_output(ParseSchema).invoke(msgs)
+
+    return{
+        "problem_statement":res.problem_statement,
+        "code":res.code,
+        "sample_test_case":res.sample_test_cases,
+        "constraints":res.constraints
+    }
+
+parse_builder = StateGraph(ParseState, output_schema=ParseOutput)
+parse_builder.add_node("parse", parse)
+
+
+parse_builder.add_edge(START, "parse")
+parse_builder.add_edge("parse", END)
+
+parse_subgraph = parse_builder.compile()
+
 
 class DiagnosisSubState(BaseModel):
     # Private conversation history for diagnosis only
@@ -99,6 +145,15 @@ class DiagnosisSubState(BaseModel):
     confidence: float = Field(default=0.0)
     diagnosis_counter: int = Field(default=0)
     diagnosis_feedback: str = Field(default="")
+    constraints:list[str]=Field(default_factory=list)
+
+
+class DiagnosisOutput(BaseModel):
+    # Only the keys the diagnosis subgraph writes back to the parent
+    diagnosis: str = Field(default="")
+    confidence: float = Field(default=0.0)
+    diagnosis_counter: int = Field(default=0)
+    diagnosis_feedback: str = Field(default="")
 
 
 class TestCaseSubState(BaseModel):
@@ -106,6 +161,13 @@ class TestCaseSubState(BaseModel):
     messages: Annotated[list[AnyMessage], add_messages] = Field(default_factory=list)
     # Shared keys auto-mapped from/to DebuggerState
     problem_statement: str = Field(default="")
+    generated_test_cases: list[TestCase] = Field(default_factory=list)
+    brute_force_solution: str = Field(default="")
+    constraints:list[str]=Field(default_factory=list)
+
+
+class TestCaseOutput(BaseModel):
+    # Only the keys the test-case subgraph writes back to the parent
     generated_test_cases: list[TestCase] = Field(default_factory=list)
     brute_force_solution: str = Field(default="")
 
@@ -124,6 +186,7 @@ class RepairSubState(BaseModel):
     solution_judge: bool = Field(default=False)
     repair_counter: int = Field(default=0, ge=0)
     previous_generated_solutions: list[str] = Field(default_factory=list)
+    constraints:list[str]=Field(default_factory=list)
 
 
 # ==============================================================================
@@ -162,7 +225,7 @@ by running brute_force_solution via execute_code on each stdin
 REPAIR_SYSTEM_PROMPT = """
 You are an expert competitive programmer.
 Given a problem statement, buggy code, its verified diagnosis, test cases, and a brute-force reference solution,
-generate a clean, correct, and optimal Python solution.
+generate a clean, correct, and optimal solution in the same language of the orginial code.
 """
 
 VERIFY_REPAIR_SYSTEM_PROMPT = """
@@ -260,7 +323,7 @@ def parsedout(state: DiagnosisSubState) -> dict:
     }
 
 
-diag_builder = StateGraph(DiagnosisSubState)
+diag_builder = StateGraph(DiagnosisSubState, output_schema=DiagnosisOutput)
 diag_builder.add_node("diagnose", diagnose)
 diag_builder.add_node("tools", ToolNode(tools))
 diag_builder.add_node("parsedout", parsedout)
@@ -312,7 +375,7 @@ def tc_gate(state: TestCaseSubState) -> str:
     return "tc_worker"
 
 
-tc_builder = StateGraph(TestCaseSubState)
+tc_builder = StateGraph(TestCaseSubState, output_schema=TestCaseOutput)
 tc_builder.add_node("tc_worker", tc_worker)
 tc_builder.add_node("tools", ToolNode(tools))
 tc_builder.add_node("tc_parser", tc_parser)
@@ -466,14 +529,18 @@ def verify_edge(state: DebuggerState):
 
 parent_builder = StateGraph(DebuggerState)
 
+parent_builder.add_node("parse",parse_subgraph)
 parent_builder.add_node("diagnosis_phase", diagnosis_subgraph)
 parent_builder.add_node("tc_phase", tc_subgraph)
 parent_builder.add_node("verify_diagnosis", verify_diagnosis)
 parent_builder.add_node("repair_phase", repair_subgraph)
 
-# 1. Parallel start: both subgraphs run concurrently
-parent_builder.add_edge(START, "diagnosis_phase")
-parent_builder.add_edge(START, "tc_phase")
+#0 parse 
+
+parent_builder.add_edge(START,"parse")
+# 1. Parallel start: both subgraphs run after the parse parallely
+parent_builder.add_edge("parse", "diagnosis_phase")
+parent_builder.add_edge("parse", "tc_phase")
 
 # 2. Join: verify_diagnosis waits until BOTH subgraphs have finished
 parent_builder.add_edge(["diagnosis_phase", "tc_phase"], "verify_diagnosis")
@@ -486,11 +553,97 @@ parent_builder.add_edge("repair_phase", END)
 
 graph = parent_builder.compile()
 
-result = graph.invoke({
-    "problem_statement": problem,
-    "code": buggy_code,
-    "original_buggy_code": buggy_code,
-    "sample_test_cases": test_cases,
-})
+test_raw_input=""" 
+
+You are given a 0-indexed integer array nums of length n.
+
+The average difference of the index i is the absolute difference between the average of the first i + 1 elements of nums and the average of the last n - i - 1 elements. Both averages should be rounded down to the nearest integer.
+
+Return the index with the minimum average difference. If there are multiple such indices, return the smallest one.
+
+Note:
+
+The absolute difference of two numbers is the absolute value of their difference.
+The average of n elements is the sum of the n elements divided (integer division) by n.
+The average of 0 elements is considered to be 0.
+ 
+
+Example 1:
+
+Input: nums = [2,5,3,9,5,3]
+Output: 3
+Explanation:
+- The average difference of index 0 is: |2 / 1 - (5 + 3 + 9 + 5 + 3) / 5| = |2 / 1 - 25 / 5| = |2 - 5| = 3.
+- The average difference of index 1 is: |(2 + 5) / 2 - (3 + 9 + 5 + 3) / 4| = |7 / 2 - 20 / 4| = |3 - 5| = 2.
+- The average difference of index 2 is: |(2 + 5 + 3) / 3 - (9 + 5 + 3) / 3| = |10 / 3 - 17 / 3| = |3 - 5| = 2.
+- The average difference of index 3 is: |(2 + 5 + 3 + 9) / 4 - (5 + 3) / 2| = |19 / 4 - 8 / 2| = |4 - 4| = 0.
+- The average difference of index 4 is: |(2 + 5 + 3 + 9 + 5) / 5 - 3 / 1| = |24 / 5 - 3 / 1| = |4 - 3| = 1.
+- The average difference of index 5 is: |(2 + 5 + 3 + 9 + 5 + 3) / 6 - 0| = |27 / 6 - 0| = |4 - 0| = 4.
+The average difference of index 3 is the minimum average difference so return 3.
+Example 2:
+
+Input: nums = [0]
+Output: 0
+Explanation:
+The only index is 0 so return 0.
+The average difference of index 0 is: |0 / 1 - 0| = |0 - 0| = 0.
+ 
+
+Constraints:
+
+1 <= nums.length <= 105
+0 <= nums[i] <= 105
+
+
+
+int minimumAverageDifference(vector<int>& nums) {
+        long long mod=1e9;
+        int n = nums.size();
+        vector<long long> presum(n, 0);
+        presum[0] = nums[0];
+        vector<long long > suffsum(n, 0);
+        suffsum[n - 1] = nums[n - 1];
+        for (int i = 1; i < n; i++) {
+            presum[i] = (presum[i - 1]%mod + nums[i]%mod)%mod;
+        }
+
+        for (int i = n - 2; i >= 0; i--) {
+            suffsum[i] = (suffsum[i + 1]%mod + nums[i]%mod)%mod;
+        }
+
+        int small = 1e9;
+        int ind=-1;
+        for (int i = 0; i < n - 1; i++) {
+            long long avg1 = round((presum[i]) / (i + 1));
+       
+            long long avg2 = round((suffsum[i + 1]) /( n - i - 1));
+           
+            int absd = abs(avg1 - avg2);
+            if(absd<small){
+                small=absd;
+                ind=i;
+            }
+        }
+
+        // heremissed the last index 
+
+                    long long avg1 = round((presum[n-1]) / (n));
+            int absd = abs(avg1);
+            if(absd<small){
+                small=absd;
+                ind=n-1;
+            }
+
+        return ind;
+    }
+"""
+# result = graph.invoke({
+#     "problem_statement": problem,
+#     "code": buggy_code,
+#     "original_buggy_code": buggy_code,
+#     "sample_test_cases": test_cases,
+# })
+
+result=graph.invoke({"raw_input":test_raw_input})
 
 print(result)

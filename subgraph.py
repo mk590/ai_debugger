@@ -9,16 +9,19 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from pydantic import BaseModel, Field
 
 from tool_judge import execute_code
-from tool_testcase import generate_testcases
+from tool_testcase import LANGUAGE_IDS, generate_testcases
 
 
 # ==============================================================================
 # 0. SETUP (MLflow tracing, problem data, model, tools)
 # ==============================================================================
 
-mlflow.set_tracking_uri("http://127.0.0.1:5000")
-mlflow.set_experiment("ai-code-debugger")
-mlflow.langchain.autolog(run_tracer_inline=True)
+try:
+    mlflow.set_tracking_uri("http://127.0.0.1:5000")
+    mlflow.set_experiment("ai-code-debugger")
+    mlflow.langchain.autolog(run_tracer_inline=True)
+except Exception as exc:
+    print(f"MLflow tracing disabled: {exc}")
 
 problem = """
 Given n items and a capacity, print the maximum value that fits.
@@ -64,6 +67,7 @@ class Diagnosis(BaseModel):
 
 class DebuggerState(BaseModel):
     raw_input:str=Field(default="")
+    language: str = Field(default="python", description="Language the code is written in, set by parse")
     # Shared fields passed between parent and subgraphs (no messages here: each subgraph keeps its own)
     problem_statement: str = Field(default="")
     code: str = Field(default="")
@@ -90,6 +94,7 @@ class DebuggerState(BaseModel):
     previous_generated_solutions: list[str] = Field(default_factory=list)
 
 class ParseOutput(BaseModel):
+    language: str = Field(default="python")
     problem_statement: str = Field(default="")
     code: str = Field(default="")
     sample_test_cases: list[TestCase] = Field(default_factory=list)
@@ -105,6 +110,7 @@ class ParseState(BaseModel):
 
 
 class ParseSchema(BaseModel):
+    language: str = Field(default="python", description="Language the solution code is written in: c, cpp, java, javascript, python, go or rust")
     problem_statement: str = Field(default="")
     code: str = Field(default="")
     sample_test_cases: list[TestCase] = Field(default_factory=list)
@@ -112,12 +118,14 @@ class ParseSchema(BaseModel):
 
 
 def parse(state:ParseState):
-    sys_prompt="You are a parser from the given raw input you parse out the qeustion , the test cases , the solution code written ,constraints. You dont analyze or make up the information by yourself , strictly parse the gieven raw input into required fields, if something is missing pass it NULL"
+    sys_prompt="You are a parser from the given raw input you parse out the qeustion , the test cases , the solution code written ,constraints. You dont analyze or make up the information by yourself , strictly parse the gieven raw input into required fields, if something is missing pass it NULL. Also set language to the programming language the solution code is written in (c, cpp, java, javascript, python, go or rust)."
     hm=f"parse the given input {state.raw_input}"
     msgs=[SystemMessage(content=sys_prompt),HumanMessage(content=hm),*state.messages]
     res:ParseSchema=model.with_structured_output(ParseSchema).invoke(msgs)
 
+    lang = res.language.strip().lower().replace("c++", "cpp")
     return{
+        "language": lang if lang in LANGUAGE_IDS else "python",
         "problem_statement":res.problem_statement,
         "code":res.code,
         "sample_test_cases":res.sample_test_cases,
@@ -135,6 +143,7 @@ parse_subgraph = parse_builder.compile()
 
 
 class DiagnosisSubState(BaseModel):
+    language: str = Field(default="python")
     # Private conversation history for diagnosis only
     messages: Annotated[list[AnyMessage], add_messages] = Field(default_factory=list)
     # Shared keys auto-mapped from/to DebuggerState by matching field names
@@ -157,6 +166,7 @@ class DiagnosisOutput(BaseModel):
 
 
 class TestCaseSubState(BaseModel):
+    language: str = Field(default="python")
     # Private conversation history for test-case generation only
     messages: Annotated[list[AnyMessage], add_messages] = Field(default_factory=list)
     # Shared keys auto-mapped from/to DebuggerState
@@ -173,6 +183,7 @@ class TestCaseOutput(BaseModel):
 
 
 class RepairSubState(BaseModel):
+    language: str = Field(default="python")
     # Private conversation history for repair + verification only
     messages: Annotated[list[AnyMessage], add_messages] = Field(default_factory=list)
     # Shared keys auto-mapped from/to DebuggerState
@@ -225,7 +236,7 @@ by running brute_force_solution via execute_code on each stdin
 REPAIR_SYSTEM_PROMPT = """
 You are an expert competitive programmer.
 Given a problem statement, buggy code, its verified diagnosis, test cases, and a brute-force reference solution,
-generate a clean, correct, and optimal solution in the same language of the orginial code.
+generate a clean, correct, and optimal solution in the language named in the prompt (Language line). Never switch to another language.
 """
 
 VERIFY_REPAIR_SYSTEM_PROMPT = """
@@ -241,6 +252,15 @@ def format_problem_context(problem_statement: str, code: str, sample_test_cases:
         f"Problem:\n{problem_statement}\n\n"
         f"Buggy  program:\n{code}\n\n"
         f"Visible testcases:\n{sample_test_cases}\n"
+    )
+
+
+def lang_note(language: str) -> str:
+    language = language or "python"
+    lang_id = LANGUAGE_IDS.get(language, LANGUAGE_IDS["python"])
+    return (
+        f"Language: {language}. Write all code in {language} only. "
+        f"When calling execute_code, use language_id={lang_id}."
     )
 
 
@@ -279,7 +299,7 @@ def diagnose(state: DiagnosisSubState) -> dict:
         problem_statement=state.problem_statement,
         code=state.code,
         sample_test_cases=str(state.sample_test_cases),
-    )
+    ) + "\n" + lang_note(state.language)
     msgs = [
         SystemMessage(content=SYSTEM_PROMPT_DG),
         HumanMessage(content=context),
@@ -345,7 +365,7 @@ diagnosis_subgraph = diag_builder.compile()
 # ==============================================================================
 
 def tc_worker(state: TestCaseSubState) -> dict:
-    hm = f"For the given problem:\n{state.problem_statement}\n\nGenerate a brute force solution, create edge test cases, and validate them using tools."
+    hm = f"For the given problem:\n{state.problem_statement}\n\nGenerate a brute force solution, create edge test cases, and validate them using tools.\n" + lang_note(state.language)
     msgs = [
         SystemMessage(content=test_case_generation_system_prompt),
         HumanMessage(content=hm),
@@ -399,7 +419,7 @@ tc_subgraph = tc_builder.compile()
 def verify_diagnosis(state: DebuggerState) -> dict:
     msgs = [
         SystemMessage(content="You are a verifier, verify the diagnosis with the help of the test_cases , do not give the solution , just check if the diagnosis is correct or not "),
-        HumanMessage(content=f"verify {state.diagnosis} for the {state.problem_statement} and {state.code} on the basis of the {state.sample_test_cases} & {state.generated_test_cases}, whether correct or not and give the reason behind this"),
+        HumanMessage(content=f"verify {state.diagnosis} for the {state.problem_statement} and {state.code} on the basis of the {state.sample_test_cases} & {state.generated_test_cases}, whether correct or not and give the reason behind this\n{lang_note(state.language)}"),
     ]
     ans: DiagnosisVerification = verify_diagnosis_llm.invoke(msgs)
     return {
@@ -410,6 +430,7 @@ def verify_diagnosis(state: DebuggerState) -> dict:
 
 def repair_node(state: RepairSubState) -> dict:
     prompt = (
+        f"{lang_note(state.language)}\n\n"
         f"Problem Statement:\n{state.problem_statement}\n\n"
         f"Original Buggy Code:\n{state.original_buggy_code}\n\n"
         f"Verified Diagnosis:\n{state.diagnosis}\n\n"
@@ -439,7 +460,8 @@ def repair_node(state: RepairSubState) -> dict:
         content=(
             f"Candidate Repaired Solution (Attempt {state.repair_counter + 1}):\n"
             f"{result.code}\n\n"
-            f"Run this candidate solution on all test cases using your tools and report whether every test passes."
+            f"Run this candidate solution on all test cases using your tools and report whether every test passes.\n"
+            f"{lang_note(state.language)}"
         )
     )
 
@@ -456,7 +478,8 @@ def verify_repair_worker(state: RepairSubState) -> dict:
     static_context = (
         f"Problem Statement:\n{state.problem_statement}\n\n"
         f"Verified Test Cases:\n{test_cases_str}\n\n"
-        f"Brute Force Solution:\n{state.brute_force_solution}\n"
+        f"Brute Force Solution:\n{state.brute_force_solution}\n\n"
+        f"{lang_note(state.language)}\n"
     )
 
     msgs = [
